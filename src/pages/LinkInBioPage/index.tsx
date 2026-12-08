@@ -1,11 +1,12 @@
-import { useLoaderData } from "react-router-dom";
+import { useLoaderData } from "react-router";
 import Arrow from "../../components/Arrow";
-import { LinkInBioResponse } from "../../io";
+import linkInBioLoader from "../../loaders/linkInBioLoader";
+import { isCompleteLink } from "../../utils";
 import * as c from "./styled";
 import { Helmet } from "react-helmet-async";
 
 export default function LinkInBioPage() {
-  const loaderData = useLoaderData() as LinkInBioResponse;
+  const linkInBio = useLoaderData<typeof linkInBioLoader>();
 
   return (
     <>
@@ -13,8 +14,8 @@ export default function LinkInBioPage() {
         <meta name="robots" content="noindex" />
       </Helmet>
       <c.Container>
-        {loaderData.data.Link.map(({ Text, Target }) => (
-          <h3 key={Text}>
+        {linkInBio.Link.filter(isCompleteLink).map(({ id, Text, Target }) => (
+          <h3 key={id}>
             <Arrow direction="E" />
             &nbsp;
             <a href={Target}>{Text}</a>

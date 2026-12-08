@@ -1,4 +1,3 @@
-import { Option } from "prelude-ts";
 import {
   Dispatch,
   PropsWithChildren,
@@ -13,12 +12,12 @@ import { Helmet } from "react-helmet-async";
 
 type LayoutSettings = {
   squiggleHeight: number;
-  header: Option<ReactNode>;
+  header: ReactNode;
   title: string;
 };
 
 const DEFAULTS: LayoutSettings = {
-  header: Option.none(),
+  header: null,
   squiggleHeight: 300,
   title: "Trans Utrecht & Beyond",
 };

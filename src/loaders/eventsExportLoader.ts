@@ -1,11 +1,8 @@
-import { humanizeErrors } from "@prelude-io/core";
-import QueryString from "qs";
-import { LoaderFunctionArgs } from "react-router-dom";
-import { DEFAULT_LANGUAGE } from "../constants";
-import { NOT_FOUND, throwUnknown, throwUnknownWith, UNKNOWN } from "../errors";
-import { fetchEvents } from "../io";
-import getSearchParamFn from "./utils/getSearchParamFn.ts";
 import { addMonths, formatISO } from "date-fns";
+import { LoaderFunctionArgs } from "react-router";
+import { DEFAULT_LANGUAGE } from "../constants";
+import { foundOrThrow, notFound } from "../errors";
+import { EventsResponse, fetchStrapi } from "../io";
 
 export type ExportEvent = {
   Start: Date;
@@ -17,90 +14,56 @@ export type ExportEvent = {
   Hosts: string;
 };
 
+const NOT_AVAILABLE = "N/A";
+
 export default async function eventsExportLoader({
   request,
 }: LoaderFunctionArgs) {
-  const getSearchParam = getSearchParamFn.apply1(request);
+  const searchParams = new URL(request.url).searchParams;
 
-  const lang = getSearchParam("lang").getOrElse(DEFAULT_LANGUAGE);
-  const from = getSearchParam("from").getOrElse(
+  const lang = searchParams.get("lang") ?? DEFAULT_LANGUAGE;
+  const from =
+    searchParams.get("from") ??
     formatISO(new Date(), {
       representation: "date",
-    }),
-  );
-  const until = getSearchParam("until").getOrElse(
+    });
+  const until =
+    searchParams.get("until") ??
     formatISO(addMonths(new Date(), 1), {
       representation: "date",
+    });
+
+  const events = foundOrThrow(
+    await fetchStrapi(EventsResponse, "events", {
+      locale: lang,
+      populate: ["EventType", "EventLocation", "Hosts"],
+      filters: {
+        Start: {
+          $gt: from,
+          $lte: until,
+        },
+      },
+      sort: ["Start", "LengthInHours"],
+      pagination: {
+        page: 1,
+        pageSize: 99,
+      },
     }),
   );
 
-  const query = QueryString.stringify({
-    locale: lang,
-    populate: ["EventType", "EventLocation", "Hosts"],
-    filters: {
-      Start: {
-        $gt: from,
-        $lte: until,
-      },
-    },
-    sort: ["Start", "LengthInHours"],
-    pagination: {
-      page: 1,
-      pageSize: 99,
-    },
-  });
+  if (events.meta.pagination.pageCount > 1) {
+    throw notFound();
+  }
 
-  const data = await fetchEvents(
-    `${import.meta.env.VITE_STRAPI_URL}/api/events?${query}`,
+  return events.data.map(
+    (event): ExportEvent => ({
+      Start: event.Start,
+      Duration: event.LengthInHours,
+      Sober: event.Sober,
+      Type: event.EventType?.Name ?? NOT_AVAILABLE,
+      Location: event.EventLocation?.Name ?? NOT_AVAILABLE,
+      Address: event.EventLocation?.Address ?? NOT_AVAILABLE,
+      Hosts: event.Hosts.map((host) => host.Name).join(", ") || NOT_AVAILABLE,
+    }),
   );
-
-  if (data.isLeft()) {
-    console.error(humanizeErrors(data.getLeft()));
-
-    throw UNKNOWN;
-  }
-
-  const pageCount = data
-    .get()
-    .meta.pagination.map(({ pageCount }) => pageCount)
-    .getOrCall(throwUnknown);
-
-  if (pageCount != 1) {
-    throw NOT_FOUND;
-  }
-
-  return data
-    .get()
-    .data.map(
-      (x): ExportEvent => ({
-        Start: x.Start,
-        Duration: x.LengthInHours,
-        Sober: x.Sober.getOrElse(false),
-        Type: x.EventType.map((y) => y.Name).getOrCall(
-          throwUnknownWith(
-            "Failed to get event type name for: " + JSON.stringify(x),
-          ),
-        ),
-        Location: x.EventLocation.map((y) => y.Name).getOrCall(
-          throwUnknownWith(
-            "Failed to get event location name for: " + JSON.stringify(x),
-          ),
-        ),
-        Address: x.EventLocation.map((y) => y.Address).getOrCall(
-          throwUnknownWith(
-            "Failed to get event location address for: " + JSON.stringify(x),
-          ),
-        ),
-        Hosts:
-          x.Hosts.map((y) => y.map((z) => z.Name))
-            .getOrCall(
-              throwUnknownWith(
-                "Failed to get event host names for: " + JSON.stringify(x),
-              ),
-            )
-            .toArray()
-            .join(", ") || "N/A",
-      }),
-    )
-    .toArray();
 }

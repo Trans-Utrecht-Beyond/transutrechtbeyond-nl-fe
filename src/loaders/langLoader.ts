@@ -1,4 +1,4 @@
-import { LoaderFunctionArgs } from "react-router-dom";
+import { LoaderFunctionArgs } from "react-router";
 
 export default async function langLoader({ request }: LoaderFunctionArgs) {
   const searchParams = new URL(request.url).searchParams;

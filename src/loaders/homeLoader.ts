@@ -1,30 +1,20 @@
-import { humanizeErrors } from "@prelude-io/core";
-import QueryString from "qs";
-import { LoaderFunction } from "react-router-typesafe";
-import { UNKNOWN } from "../errors";
-import { fetchHome } from "../io";
+import { LoaderFunction } from "react-router";
+import { foundOrNull } from "../errors";
+import { HomeResponse, fetchStrapi } from "../io";
 import langLoader from "./langLoader";
 import makeUpcomingEventListLoader from "./makeUpcomingEventListLoader";
 
 export default (async function homeLoader(args) {
   const lang = await langLoader(args);
 
-  const query = QueryString.stringify({
-    locale: lang,
-  });
-
-  const data = await fetchHome(
-    `${import.meta.env.VITE_STRAPI_URL}/api/home?${query}`,
+  const home = foundOrNull(
+    await fetchStrapi(HomeResponse, "home", {
+      locale: lang,
+    }),
   );
 
-  if (data.isLeft()) {
-    console.error(humanizeErrors(data.getLeft()));
-
-    throw UNKNOWN;
-  }
-
   return {
-    home: data.get(),
+    home: home?.data ?? null,
     upcomingEvents: makeUpcomingEventListLoader(3)(args),
   };
 } satisfies LoaderFunction);

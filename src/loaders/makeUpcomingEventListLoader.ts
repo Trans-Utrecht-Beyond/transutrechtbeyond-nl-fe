@@ -1,57 +1,42 @@
-import { humanizeErrors } from "@prelude-io/core";
 import { formatISO } from "date-fns";
-import QueryString from "qs";
-import { LoaderFunctionArgs } from "react-router-dom";
+import { LoaderFunctionArgs } from "react-router";
 import { DEFAULT_LANGUAGE } from "../constants";
-import { NOT_FOUND, throwUnknown, UNKNOWN } from "../errors";
-import { fetchEvents } from "../io";
-import getSearchParamFn from "./utils/getSearchParamFn.ts";
+import { foundOrThrow, notFound } from "../errors";
+import { EventsResponse, fetchStrapi } from "../io";
 
 export default function makeUpcomingEventListLoader(pageSize: number) {
   return async function upcomingEventListLoader({
     request,
   }: LoaderFunctionArgs) {
-    const getSearchParam = getSearchParamFn.apply1(request);
+    const searchParams = new URL(request.url).searchParams;
+    const lang = searchParams.get("lang") ?? DEFAULT_LANGUAGE;
+    const page = Number(searchParams.get("page") ?? 1);
 
-    const lang = getSearchParam("lang").getOrElse(DEFAULT_LANGUAGE);
-    const page = getSearchParam("page").map(Number).getOrElse(1);
-
-    const query = QueryString.stringify({
-      locale: lang,
-      populate: ["EventType", "EventLocation", "EventType.Images"],
-      filters: {
-        Start: {
-          $gt: formatISO(new Date(Date.now()), {
-            representation: "date",
-          }),
+    const events = foundOrThrow(
+      await fetchStrapi(EventsResponse, "events", {
+        locale: lang,
+        populate: ["EventType", "EventLocation", "EventType.Images"],
+        filters: {
+          Start: {
+            $gt: formatISO(new Date(Date.now()), {
+              representation: "date",
+            }),
+          },
         },
-      },
-      sort: ["Start", "LengthInHours"],
-      pagination: {
-        page,
-        pageSize,
-      },
-    });
-
-    const data = await fetchEvents(
-      `${import.meta.env.VITE_STRAPI_URL}/api/events?${query}`,
+        sort: ["Start", "LengthInHours"],
+        pagination: {
+          page,
+          pageSize,
+        },
+      }),
     );
 
-    if (data.isLeft()) {
-      console.error(humanizeErrors(data.getLeft()));
-
-      throw UNKNOWN;
-    }
-
-    const pageCount = data
-      .get()
-      .meta.pagination.map(({ pageCount }) => pageCount)
-      .getOrCall(throwUnknown);
+    const { pageCount } = events.meta.pagination;
 
     if (pageCount && page && page > pageCount) {
-      throw NOT_FOUND;
+      throw notFound();
     }
 
-    return data.get();
+    return events;
   };
 }

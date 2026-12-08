@@ -1,6 +1,6 @@
 import makeUpcomingEventListLoader from "./makeUpcomingEventListLoader.ts";
 import makeSoberCountLoader from "./makeSoberCountLoader.ts";
-import { LoaderFunctionArgs } from "react-router-dom";
+import { LoaderFunctionArgs } from "react-router";
 
 export default async function eventListPageLoader(
   loaderArgs: LoaderFunctionArgs,

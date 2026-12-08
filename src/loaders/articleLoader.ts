@@ -1,58 +1,57 @@
-import { humanizeErrors } from "@prelude-io/core";
-import QueryString from "qs";
-import { LoaderFunctionArgs, redirect } from "react-router-dom";
-import { UNKNOWN, throwNotFound } from "../errors";
-import { fetchArticles, fetchPermalinks, PermalinkResponse } from "../io";
+import { LoaderFunctionArgs, redirect } from "react-router";
+import { foundOrThrow, notFound } from "../errors";
+import { ArticlesResponse, PermalinksResponse, fetchStrapi } from "../io";
 import makeUpcomingEventListLoader from "./makeUpcomingEventListLoader";
-import { Option } from "prelude-ts";
 
 export default async function articleLoader(args: LoaderFunctionArgs) {
   const { request, params } = args;
   const searchParams = new URL(request.url).searchParams;
   const lang = searchParams.get("lang") ?? "nl";
 
-  const query = QueryString.stringify({
-    locale: lang,
-    populate: ["Authors", "Content", "Authors.Picture"],
+  const articles = foundOrThrow(
+    await fetchStrapi(ArticlesResponse, "articles", {
+      locale: lang,
+      populate: ["Authors", "Content", "Authors.Picture"],
+      filters: {
+        Slug: params.slug,
+      },
+    }),
+  );
+
+  const [article] = articles.data;
+
+  if (article) {
+    return {
+      article,
+      upcomingEvents: makeUpcomingEventListLoader(3)(args),
+    };
+  }
+
+  const permalinks = await fetchStrapi(PermalinksResponse, "permalinks", {
     filters: {
-      Slug: params.slug,
+      Path: params.slug,
     },
   });
 
-  const data = await fetchArticles(
-    `${import.meta.env.VITE_STRAPI_URL}/api/articles?${query}`,
-  );
-
-  if (data.isLeft()) {
-    console.error(humanizeErrors(data.getLeft()));
-
-    throw UNKNOWN;
-  }
-
-  const articleOpt = data.get().data.single();
-
-  if (articleOpt.isNone()) {
-    const permalinkQuery = QueryString.stringify({
-      filters: {
-        Path: params.slug,
-      },
-    });
-
-    const permalinkData = await fetchPermalinks(
-      `${import.meta.env.VITE_STRAPI_URL}/api/permalinks?${permalinkQuery}`,
+  if (permalinks.kind === "found" && permalinks.value.data.length > 0) {
+    return redirect(
+      withVisitorLanguage(
+        permalinks.value.data[0].Target,
+        searchParams.get("lang"),
+      ),
     );
-
-    const newTarget = (
-      permalinkData.toOption() as Option<PermalinkResponse>
-    ).flatMap((x) => x.data.single().map((y) => y.Target));
-
-    if (newTarget.isSome()) {
-      return redirect(newTarget.get());
-    }
   }
 
-  return {
-    article: articleOpt.getOrCall(throwNotFound),
-    upcomingEvents: makeUpcomingEventListLoader(3)(args),
-  };
+  throw notFound();
+}
+
+function withVisitorLanguage(target: string, lang: string | null) {
+  if (!lang || !target.startsWith("/") || target.startsWith("//")) {
+    return target;
+  }
+
+  const url = new URL(target, "http://localhost");
+  if (!url.searchParams.has("lang")) url.searchParams.set("lang", lang);
+
+  return `${url.pathname}${url.search}${url.hash}`;
 }

@@ -1,20 +1,49 @@
-import { Option } from "prelude-ts";
 import { Fragment, useCallback, useEffect, useMemo } from "react";
 import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
-import { Outlet, useLoaderData, useSearchParams } from "react-router-dom";
+import { Outlet, useLoaderData, useSearchParams } from "react-router";
 import Menu from "../../components/Menu";
 import Squigles from "../../components/Squigles";
 import { DEFAULT_LANGUAGE } from "../../constants";
 import { useLayoutSettings } from "../../contexts/layoutSettingsContext";
 import useCurrentLanguage from "../../hooks/useCurrentLanguage";
+import { FooterSection as FooterSectionData } from "../../io";
 import globalInformationLoader from "../../loaders/globalInformationLoader";
+import { isCompleteLink } from "../../utils";
 import * as c from "./styled";
 
+function FooterSection({
+  section: { Title, Description, Links },
+}: {
+  section: Omit<FooterSectionData, "id">;
+}) {
+  const links = Links.filter(isCompleteLink);
+
+  return (
+    <c.FooterText>
+      {Title?.trim() && <b>{Title}</b>}
+      {Description?.trim() && <p>{Description}</p>}
+      {links.length > 0 && (
+        <p>
+          {links.map(({ id, Target, Text }) => (
+            <Fragment key={id}>
+              <a href={Target} target="_blank">
+                {Text}
+              </a>
+              <br />
+            </Fragment>
+          ))}
+        </p>
+      )}
+    </c.FooterText>
+  );
+}
+
 export default function BasePage() {
-  const [{ header: headerOpt, squiggleHeight }] = useLayoutSettings();
+  const [{ header, squiggleHeight }] = useLayoutSettings();
   const currentLanguage = useCurrentLanguage();
   const {
+    t,
     i18n: { changeLanguage },
   } = useTranslation();
 
@@ -25,9 +54,8 @@ export default function BasePage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const { data } = useLoaderData() as Awaited<
-    ReturnType<typeof globalInformationLoader>
-  >;
+  const globalInformation = useLoaderData<typeof globalInformationLoader>();
+  const [firstSection, ...otherSections] = globalInformation?.Sections ?? [];
 
   useEffect(() => {
     const spLang = searchParams.get("lang");
@@ -63,42 +91,31 @@ export default function BasePage() {
         />
       </Helmet>
       <c.Sizer>
-        <Squigles maxHeight={Option.of(squiggleHeight)} lines={4} />
-        {headerOpt
-          .map((header) => (
-            <c.Header>
-              <c.Inner>{header}</c.Inner>
-            </c.Header>
-          ))
-          .getOrNull()}
+        <Squigles maxHeight={squiggleHeight} lines={4} />
+        {header && (
+          <c.Header>
+            <c.Inner>{header}</c.Inner>
+          </c.Header>
+        )}
         <c.Main>
           <c.Inner>
-            <Menu />
+            <Menu items={globalInformation?.Menu ?? []} />
             <Outlet />
           </c.Inner>
         </c.Main>
         <c.Footer>
           <c.FooterInner>
-            <c.FooterLogo aria-hidden src="/tub_logo.png" />
-            {data.Sections.map(({ Title, id, Description, Links }) => (
-              <c.FooterText key={id}>
-                {Title.filter((x) => x.trim().length !== 0)
-                  .map((x) => <b>{x}</b>)
-                  .getOrNull()}
-                {Description.filter((x) => x.trim().length !== 0)
-                  .map((x) => <p>{x}</p>)
-                  .getOrNull()}
-                <p>
-                  {Links.map(({ id: linkID, Target, Text }) => (
-                    <Fragment key={linkID}>
-                      <a href={Target} target="_blank">
-                        {Text}
-                      </a>
-                      <br />
-                    </Fragment>
-                  ))}
-                </p>
-              </c.FooterText>
+            <c.FooterLogo aria-hidden alt="" src="/tub_logo.png" />
+            {firstSection && <FooterSection section={firstSection} />}
+            <FooterSection
+              section={{
+                Title: t("footer.creditsTitle"),
+                Description: t("footer.credits"),
+                Links: [],
+              }}
+            />
+            {otherSections.map((section) => (
+              <FooterSection key={section.id} section={section} />
             ))}
           </c.FooterInner>
         </c.Footer>

@@ -1,5 +1,6 @@
 import {
   StrapiRTLink,
+  StrapiRTList,
   StrapiRTText,
   StrapiRTTextish,
   StrapiRichText,
@@ -35,6 +36,13 @@ const codeStyles = {
   borderRadius: "3px",
 };
 
+const hasText = (children: StrapiRTTextish[]) =>
+  children.some((child) =>
+    child.type === "text"
+      ? child.text.trim() !== ""
+      : child.children.some((x) => x.text.trim() !== ""),
+  );
+
 function Text({ content }: { content: StrapiRTText }) {
   const variables = useContext<Record<string, string>>(RTVariablesCTX);
   const variableReplacedText = replaceVariables(content.text, variables);
@@ -43,27 +51,12 @@ function Text({ content }: { content: StrapiRTText }) {
     <span
       style={{
         whiteSpace: "pre-wrap",
-        ...content.code
-          .filter(Boolean)
-          .map<object>(() => codeStyles)
-          .getOrElse({}),
-        fontStyle: content.italic
-          .filter(Boolean)
-          .map(() => "italic")
-          .getOrUndefined(),
-        fontWeight: content.bold
-          .filter(Boolean)
-          .map(() => "bold")
-          .getOrUndefined(),
+        ...(content.code ? codeStyles : {}),
+        fontStyle: content.italic ? "italic" : undefined,
+        fontWeight: content.bold ? "bold" : undefined,
         textDecoration: [
-          content.underline
-            .filter(Boolean)
-            .map(() => "underline")
-            .getOrElse(""),
-          content.strikethrough
-            .filter(Boolean)
-            .map(() => "line-through")
-            .getOrElse(""),
+          content.underline ? "underline" : "",
+          content.strikethrough ? "line-through" : "",
         ].join(" "),
       }}
     >
@@ -73,14 +66,12 @@ function Text({ content }: { content: StrapiRTText }) {
 }
 
 function Link({ content }: { content: StrapiRTLink }) {
+  const isInternal =
+    new URL(content.url, window.location.href).host === window.location.host;
+
   return (
-    <c.A
-      href={content.url}
-      target={
-        new URL(content.url).host === window.location.host ? "_self" : "_blank"
-      }
-    >
-      {content.children.zipWithIndex().map(([x, n]) => (
+    <c.A href={content.url} target={isInternal ? "_self" : "_blank"}>
+      {content.children.map((x, n) => (
         <Text content={x} key={n} />
       ))}
     </c.A>
@@ -97,28 +88,51 @@ function Textish({ content }: { content: StrapiRTTextish }) {
   }
 }
 
+function List({ content }: { content: StrapiRTList }) {
+  const Comp = content.format === "ordered" ? "ol" : "ul";
+
+  return (
+    <Comp>
+      {content.children.map((child, n) =>
+        child.type === "list" ? (
+          <li key={n}>
+            <List content={child} />
+          </li>
+        ) : (
+          <li key={n}>
+            {child.children.map((x, n) => (
+              <Textish content={x} key={n} />
+            ))}
+          </li>
+        ),
+      )}
+    </Comp>
+  );
+}
+
 export default function RichText({ content, variables }: Props) {
   return (
     <RTVariablesCTX.Provider value={variables ?? {}}>
-      {content.zipWithIndex().map(([section, n]) => {
+      {content.map((section, n) => {
         const key = "section-" + n;
         switch (section.type) {
           case "code":
             return (
               <pre key={key} style={codeStyles}>
-                {section.children.zipWithIndex().map(([x, n]) => (
+                {section.children.map((x, n) => (
                   <Text content={x} key={n} />
                 ))}
               </pre>
             );
 
           case "heading": {
-            const Comp = "h" + section.level;
+            if (!hasText(section.children)) return null;
+
+            const Comp = `h${section.level}` as const;
 
             return (
-              // @ts-expect-error - Need dynamic tag here
               <Comp key={key}>
-                {section.children.zipWithIndex().map(([x, n]) => (
+                {section.children.map((x, n) => (
                   <Textish content={x} key={n} />
                 ))}
               </Comp>
@@ -128,7 +142,7 @@ export default function RichText({ content, variables }: Props) {
           case "paragraph":
             return (
               <p key={key}>
-                {section.children.zipWithIndex().map(([x, n]) => (
+                {section.children.map((x, n) => (
                   <Textish content={x} key={n} />
                 ))}
               </p>
@@ -137,7 +151,7 @@ export default function RichText({ content, variables }: Props) {
           case "quote":
             return (
               <c.Blockquote key={key}>
-                {section.children.zipWithIndex().map(([x, n]) => (
+                {section.children.map((x, n) => (
                   <Textish content={x} key={n} />
                 ))}
               </c.Blockquote>
@@ -146,30 +160,12 @@ export default function RichText({ content, variables }: Props) {
           case "image":
             return (
               <p key={key}>
-                <StrapiImage
-                  image={{
-                    ...section.image,
-                    alternativeText: section.alternativeText,
-                  }}
-                />
+                <StrapiImage image={section.image} />
               </p>
             );
 
-          case "list": {
-            const Comp = section.format === "ordered" ? "ol" : "ul";
-
-            return (
-              <Comp key={key}>
-                {section.children.zipWithIndex().map(([li, n]) => (
-                  <li key={n}>
-                    {li.children.zipWithIndex().map(([x, n]) => (
-                      <Textish content={x} key={n} />
-                    ))}
-                  </li>
-                ))}
-              </Comp>
-            );
-          }
+          case "list":
+            return <List key={key} content={section} />;
         }
       })}
     </RTVariablesCTX.Provider>

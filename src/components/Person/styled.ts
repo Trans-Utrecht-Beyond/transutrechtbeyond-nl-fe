@@ -91,3 +91,8 @@ export const Logo = styled(SolidLogo)`
 
   transform: scale(0.4);
 `;
+
+export const StandaloneName = styled(Name)`
+  position: static;
+  transform: none;
+`;

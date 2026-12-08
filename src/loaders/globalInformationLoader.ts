@@ -1,8 +1,10 @@
-import { humanizeErrors } from "@prelude-io/core";
-import QueryString from "qs";
-import { LoaderFunctionArgs } from "react-router-dom";
-import { UNKNOWN } from "../errors";
-import { fetchGlobalInformation } from "../io";
+import { LoaderFunctionArgs } from "react-router";
+import { foundOrNull } from "../errors";
+import {
+  GlobalInformationResponse,
+  SiteMenuResponse,
+  fetchStrapi,
+} from "../io";
 import langLoader from "./langLoader";
 
 export default async function globalInformationLoader(
@@ -10,20 +12,23 @@ export default async function globalInformationLoader(
 ) {
   const lang = await langLoader(args);
 
-  const query = QueryString.stringify({
-    locale: lang,
-    populate: ["Sections", "Sections.Links"],
-  });
+  const [globalInformation, menu] = await Promise.all([
+    fetchStrapi(GlobalInformationResponse, "global-information", {
+      locale: lang,
+      populate: ["Sections", "Sections.Links"],
+    }).then(foundOrNull),
+    fetchStrapi(SiteMenuResponse, "global-information", {
+      locale: lang,
+      populate: ["Menu", "Menu.Children"],
+    })
+      .then((result) => (result.kind === "found" ? result.value.data.Menu : []))
+      .catch(() => []),
+  ]);
 
-  const data = await fetchGlobalInformation(
-    `${import.meta.env.VITE_STRAPI_URL}/api/global-information?${query}`,
+  return (
+    globalInformation && {
+      ...globalInformation.data,
+      Menu: menu,
+    }
   );
-
-  if (data.isLeft()) {
-    console.error(humanizeErrors(data.getLeft()));
-
-    throw UNKNOWN;
-  }
-
-  return data.get();
 }

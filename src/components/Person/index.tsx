@@ -1,30 +1,30 @@
-import { Option } from "prelude-ts";
-import { throwUnknown } from "../../errors";
 import { Person as PersonData } from "../../io";
 import RichText from "../RichText";
 
 import * as c from "./styled";
 
 type Props = {
-  caption: string;
+  caption?: string;
   person: PersonData;
   className?: string;
 };
 
 export default function Person({ person, caption, className }: Props) {
+  const name = <h3>{person.Name}</h3>;
+
   return (
     <c.Container className={className}>
-      <c.Caption>{caption}</c.Caption>
+      {caption && <c.Caption>{caption}</c.Caption>}
       <c.ImageWrapper>
         <c.Logo />
-        {person.Picture.map((image) => (
+        {person.Picture ? (
           <c.ImageContainer>
-            <c.Image image={image} size={Option.of("small")} />
-            <c.Name>
-              <h3>{person.Name}</h3>
-            </c.Name>
+            <c.Image image={person.Picture} size="small" />
+            <c.Name>{name}</c.Name>
           </c.ImageContainer>
-        )).getOrCall(throwUnknown)}
+        ) : (
+          <c.StandaloneName>{name}</c.StandaloneName>
+        )}
       </c.ImageWrapper>
       <RichText content={person.Description} />
     </c.Container>

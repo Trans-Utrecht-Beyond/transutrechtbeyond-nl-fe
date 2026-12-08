@@ -1,260 +1,282 @@
-import * as io from "@prelude-io/core";
-import { ioFetch } from "@prelude-io/fetch";
-import { ComplexFields } from "@prelude-io/core";
+import QueryString from "qs";
+import { z } from "zod";
 
-const LocaleBus = io.Literal("en").else(io.Literal("nl"));
+const optional = <T extends z.ZodType>(schema: T) =>
+  schema.nullish().transform((value) => value ?? null);
 
-const StrapiPaginationBus = io.Complex("StrapiPagination", {
-  page: io.number,
-  pageSize: io.number,
-  pageCount: io.number,
-  total: io.number,
+const list = <T extends z.ZodType>(schema: T) =>
+  z
+    .array(schema)
+    .nullish()
+    .transform((value) => value ?? []);
+
+const dateTime = z.iso.datetime({ offset: true }).transform((x) => new Date(x));
+
+const calendarDate = z.iso.date().transform((x) => {
+  const [year, month, day] = x.split("-").map(Number);
+  return new Date(year, month - 1, day);
 });
 
-const StrapiResponseBus = <Bus extends io.Bus>(data: Bus) =>
-  io.Complex("StrapiResponse[" + data.name + "]", {
-    data,
-    meta: io.Complex("Meta", {
-      pagination: io.Optional(StrapiPaginationBus),
-    }),
+const StrapiPagination = z.object({
+  page: z.number(),
+  pageSize: z.number(),
+  pageCount: z.number(),
+  total: z.number(),
+});
+
+const StrapiSingle = <T extends z.ZodType>(data: T) => z.object({ data });
+
+const StrapiCollection = <T extends z.ZodType>(item: T) =>
+  z.object({
+    data: z.array(item),
+    meta: z.object({ pagination: StrapiPagination }),
   });
 
-const StrapiDocumentBus = <AttributeFields extends ComplexFields>(
-  name: string,
-  attributes: AttributeFields,
-) => {
-  const fields = {
-    documentId: io.string,
-    ...attributes,
-  };
-
-  return io.Complex("Document[" + name + "]", fields);
-};
-
-const StrapiComponentBus = <Fields extends io.ComplexFields>(
-  name: string,
-  fields: Fields,
-) =>
-  io.Complex("Component[" + name + "]", {
-    id: io.positiveNumber,
-    ...fields,
-  });
-
-const StrapiBaseImageFields = {
-  ext: io.string,
-  url: io.string,
-  hash: io.string,
-  mime: io.string,
-  name: io.string,
-  path: io.Optional(io.string),
-  size: io.number,
-  width: io.number,
-  height: io.number,
-} satisfies io.ComplexFields;
-
-const StrapiImageObjectFields = {
-  ...StrapiBaseImageFields,
-  alternativeText: io.Optional(io.string),
-  formats: io.objectEntries.chain(
-    // @ts-expect-error - This validates the type
-    io.HashMap(
-      io.string,
-      io.Complex("StrapiImageFormat", {
-        ...StrapiBaseImageFields,
-      }),
-    ),
-  ),
-};
-
-const StrapiImageObjectBus = io.Complex("StrapiImage", StrapiImageObjectFields);
-
-const StrapiRTTextBus = io.Complex("StrapiRTText", {
-  type: io.Literal("text"),
-  text: io.string,
-  bold: io.Optional(io.boolean),
-  italic: io.Optional(io.boolean),
-  underline: io.Optional(io.boolean),
-  strikethrough: io.Optional(io.boolean),
-  code: io.Optional(io.boolean),
+const StrapiImageFormat = z.object({
+  url: z.string(),
+  width: z.number(),
+  size: z.number(),
 });
 
-const StrapiRTLinkBus = io.Complex("StrapiRTLink", {
-  type: io.Literal("link"),
-  url: io.string,
-  children: io.Vector(StrapiRTTextBus),
+const StrapiImage = z.object({
+  url: z.string(),
+  alternativeText: optional(z.string()),
+  formats: optional(z.record(z.string(), StrapiImageFormat)),
 });
 
-const StrapiRTTextishBus = StrapiRTTextBus.else(StrapiRTLinkBus);
-
-const StrapiRTParagraphBus = io.Complex("StrapiRTParagraph", {
-  type: io.Literal("paragraph"),
-  children: io.Vector(StrapiRTTextishBus),
+const StrapiRTText = z.object({
+  type: z.literal("text"),
+  text: z.string(),
+  bold: z.boolean().nullish(),
+  italic: z.boolean().nullish(),
+  underline: z.boolean().nullish(),
+  strikethrough: z.boolean().nullish(),
+  code: z.boolean().nullish(),
 });
 
-const StrapiRTHeadingBus = io.Complex("StrapiRTHeading", {
-  type: io.Literal("heading"),
-  level: io.positiveNumber,
-  children: io.Vector(StrapiRTTextishBus),
+const StrapiRTLink = z.object({
+  type: z.literal("link"),
+  url: z.string(),
+  children: z.array(StrapiRTText),
 });
 
-const StrapiRTListItemBus = io.Complex("StrapiRTListItem", {
-  type: io.Literal("list-item"),
-  children: io.Vector(StrapiRTTextishBus),
+const StrapiRTTextish = z.discriminatedUnion("type", [
+  StrapiRTText,
+  StrapiRTLink,
+]);
+
+const StrapiRTParagraph = z.object({
+  type: z.literal("paragraph"),
+  children: z.array(StrapiRTTextish),
 });
 
-const StrapiRTListBus = io.Complex("StrapiRTList", {
-  type: io.Literal("list"),
-  format: io.Literal("ordered").else(io.Literal("unordered")),
-  children: io.Vector(StrapiRTListItemBus),
+const StrapiRTHeading = z.object({
+  type: z.literal("heading"),
+  level: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(3),
+    z.literal(4),
+    z.literal(5),
+    z.literal(6),
+  ]),
+  children: z.array(StrapiRTTextish),
 });
 
-const StrapiRTImageBus = io.Complex("StrapiRTImage", {
-  type: io.Literal("image"),
-  image: StrapiImageObjectBus,
-  previewUrl: io.Optional(io.string),
-  alternativeText: io.Optional(io.string),
+const StrapiRTListItem = z.object({
+  type: z.literal("list-item"),
+  children: z.array(StrapiRTTextish),
 });
 
-const StrapiRTQuoteBus = io.Complex("StrapiRTQuote", {
-  type: io.Literal("quote"),
-  children: io.Vector(StrapiRTTextBus),
+const StrapiRTList = z.object({
+  type: z.literal("list"),
+  format: z.enum(["ordered", "unordered"]),
+  get children(): z.ZodArray<
+    z.ZodDiscriminatedUnion<[typeof StrapiRTListItem, typeof StrapiRTList]>
+  > {
+    return z.array(
+      z.discriminatedUnion("type", [StrapiRTListItem, StrapiRTList]),
+    );
+  },
 });
 
-const StrapiRTCodeBus = io.Complex("StrapiRTCode", {
-  type: io.Literal("code"),
-  children: io.Vector(StrapiRTTextBus),
+const StrapiRTImage = z.object({
+  type: z.literal("image"),
+  image: StrapiImage,
 });
 
-const StrapiRichTextBus = io.Vector(
-  StrapiRTParagraphBus.else(StrapiRTHeadingBus)
-    .else(StrapiRTListBus)
-    .else(StrapiRTCodeBus)
-    .else(StrapiRTQuoteBus)
-    .else(StrapiRTImageBus),
-  "StrapiRichText",
+const StrapiRTQuote = z.object({
+  type: z.literal("quote"),
+  children: z.array(StrapiRTTextish),
+});
+
+const StrapiRTCode = z.object({
+  type: z.literal("code"),
+  children: z.array(StrapiRTText),
+});
+
+const StrapiRichText = list(
+  z.discriminatedUnion("type", [
+    StrapiRTParagraph,
+    StrapiRTHeading,
+    StrapiRTList,
+    StrapiRTCode,
+    StrapiRTQuote,
+    StrapiRTImage,
+  ]),
 );
 
-const DynamicItem = <Fields extends io.ComplexFields, Name extends string>(
-  name: Name,
-  fields: Fields,
-) =>
-  io.Complex(`DynamicItem[${name}]`, {
-    id: io.number,
-    __component: io.Literal(name),
-    ...fields,
-  });
-
-const ComponentArticleBasicTextBus = DynamicItem("article.basic-text", {
-  Content: StrapiRichTextBus,
+const ComponentArticleBasicText = z.object({
+  id: z.number(),
+  __component: z.literal("article.basic-text"),
+  Content: StrapiRichText,
 });
 
-const PersonBus = StrapiDocumentBus("Person", {
-  Name: io.string,
-  Role: io.string,
-  Picture: io.Optional(StrapiImageObjectBus),
-  Order: io.Optional(io.validNumber),
-  Description: StrapiRichTextBus,
+const Person = z.object({
+  documentId: z.string(),
+  Name: z.string(),
+  Picture: optional(StrapiImage),
+  Description: StrapiRichText,
 });
 
-const EventLocationBus = StrapiDocumentBus("EventLocation", {
-  Name: io.string,
-  Address: io.string,
-  Description: io.string,
+const EventLocation = z.object({
+  documentId: z.string(),
+  Name: optional(z.string()),
+  Address: optional(z.string()),
+  Description: optional(z.string()),
 });
 
-const EventTypeBus = StrapiDocumentBus("EventType", {
-  Name: io.string,
-  Summary: io.string,
-  Slug: io.string,
-  Description: StrapiRichTextBus,
-  Images: io.Optional(io.Vector(StrapiImageObjectBus)),
+const EventType = z.object({
+  documentId: z.string(),
+  Name: optional(z.string()),
+  Summary: optional(z.string()),
+  Slug: z.string(),
+  Description: StrapiRichText,
+  Images: list(StrapiImage),
 });
 
-const EventBus = StrapiDocumentBus("Event", {
-  Start: io.date,
-  LengthInHours: io.number,
-  Sober: io.Optional(io.boolean),
-  Hosts: io.Optional(io.Vector(PersonBus)),
-  EventType: io.Optional(EventTypeBus),
-  EventLocation: io.Optional(EventLocationBus),
-  ExtraDescription: io.Optional(StrapiRichTextBus),
+const Event = z.object({
+  documentId: z.string(),
+  Start: dateTime,
+  LengthInHours: z.number(),
+  Sober: z
+    .boolean()
+    .nullish()
+    .transform((sober) => sober ?? true),
+  Hosts: list(Person),
+  EventType: optional(EventType),
+  EventLocation: optional(EventLocation),
+  ExtraDescription: StrapiRichText,
 });
 
-const ArticleBus = StrapiDocumentBus("Article", {
-  Title: io.string,
-  Slug: io.string,
-  Date: io.date,
-  Authors: io.Optional(io.Vector(PersonBus)),
-  Summary: io.Optional(io.string),
-  Content: io.Optional(io.Vector(ComponentArticleBasicTextBus)),
-});
-
-const HomeBus = StrapiDocumentBus("Home", {
-  Header: io.string,
-  locale: LocaleBus,
-});
-
-const LinkBus = StrapiComponentBus("Link", {
-  Text: io.string,
-  Target: io.string,
-});
-
-const GlobalInformationBus = StrapiDocumentBus("GlobalInformation", {
-  EventPageHeaderText: StrapiRichTextBus,
-  Sections: io.Vector(
-    StrapiComponentBus("Section", {
-      Description: io.Optional(io.string),
-      Title: io.Optional(io.string),
-      Links: io.Vector(LinkBus),
-    }),
+const Article = z.object({
+  documentId: z.string(),
+  Title: z.string(),
+  Slug: z.string(),
+  Date: calendarDate,
+  Authors: list(Person),
+  Summary: optional(z.string()),
+  Content: list(
+    z.discriminatedUnion("__component", [ComponentArticleBasicText]),
   ),
 });
 
-const LinkInBioBus = StrapiDocumentBus("LinkInBio", {
-  Link: io.Vector(LinkBus),
+const Home = z.object({
+  Header: optional(z.string()),
 });
 
-const PermalinkBus = StrapiDocumentBus("Permalink", {
-  Target: io.string,
-  Path: io.string,
+const Link = z.object({
+  id: z.number(),
+  Text: optional(z.string()),
+  Target: optional(z.string()),
 });
 
-const EventsResponseBus = StrapiResponseBus(io.Vector(EventBus));
-const ArticlesResponseBus = StrapiResponseBus(io.Vector(ArticleBus));
-const EventDetailsResponseBus = StrapiResponseBus(EventBus);
-const HomeResponseBus = StrapiResponseBus(HomeBus);
-const GlobalInformationResponseBus = StrapiResponseBus(GlobalInformationBus);
-const LinkInBioResponseBus = StrapiResponseBus(LinkInBioBus);
-const PermalinkResponseBus = StrapiResponseBus(io.Vector(PermalinkBus));
+const FooterSection = z.object({
+  id: z.number(),
+  Title: optional(z.string()),
+  Description: optional(z.string()),
+  Links: list(Link),
+});
 
-export type ComponentArticleBasicText = io.BusOutputType<
-  typeof ComponentArticleBasicTextBus
->;
-export type StrapiImageObject = io.BusOutputType<typeof StrapiImageObjectBus>;
-export type StrapiRTText = io.BusOutputType<typeof StrapiRTTextBus>;
-export type StrapiRTLink = io.BusOutputType<typeof StrapiRTLinkBus>;
-export type StrapiRTTextish = io.BusOutputType<typeof StrapiRTTextishBus>;
-export type StrapiRichText = io.BusOutputType<typeof StrapiRichTextBus>;
-export type Event = io.BusOutputType<typeof EventBus>;
-export type Person = io.BusOutputType<typeof PersonBus>;
-export type Home = io.BusOutputType<typeof HomeBus>;
-export type GeneralInformation = io.BusOutputType<typeof GlobalInformationBus>;
-export type StrapiPagination = io.BusOutputType<typeof StrapiPaginationBus>;
-export type EventsResponse = io.BusOutputType<typeof EventsResponseBus>;
-export type LinkInBioResponse = io.BusOutputType<typeof LinkInBioResponseBus>;
-export type EventDetailsResponse = io.BusOutputType<
-  typeof EventDetailsResponseBus
->;
-export type StrapiResponse = io.BusOutputType<
-  ReturnType<typeof StrapiResponseBus>
->;
-export type ArticlesResponse = io.BusOutputType<typeof ArticlesResponseBus>;
-export type PermalinkResponse = io.BusOutputType<typeof PermalinkResponseBus>;
+const GlobalInformation = z.object({
+  EventPageHeaderText: StrapiRichText,
+  Sections: list(FooterSection),
+});
 
-export const fetchArticles = ioFetch(ArticlesResponseBus);
-export const fetchHome = ioFetch(HomeResponseBus);
-export const fetchGlobalInformation = ioFetch(GlobalInformationResponseBus);
-export const fetchEventDetails = ioFetch(EventDetailsResponseBus);
-export const fetchEvents = ioFetch(EventsResponseBus);
-export const fetchLinkInBio = ioFetch(LinkInBioResponseBus);
-export const fetchPermalinks = ioFetch(PermalinkResponseBus);
+const MenuItem = z.object({
+  id: z.number(),
+  Label: optional(z.string()),
+  Target: optional(z.string()),
+  Children: list(Link),
+});
+
+const SiteMenu = z.object({
+  Menu: list(MenuItem),
+});
+
+const LinkInBio = z.object({
+  Link: list(Link),
+});
+
+const Permalink = z.object({
+  Path: z.string(),
+  Target: z.string(),
+});
+
+export const EventsResponse = StrapiCollection(Event);
+export const ArticlesResponse = StrapiCollection(Article);
+export const PermalinksResponse = StrapiCollection(Permalink);
+export const HomeResponse = StrapiSingle(Home);
+export const GlobalInformationResponse = StrapiSingle(GlobalInformation);
+export const SiteMenuResponse = StrapiSingle(SiteMenu);
+export const LinkInBioResponse = StrapiSingle(LinkInBio);
+
+export type StrapiImage = z.output<typeof StrapiImage>;
+export type StrapiRTText = z.output<typeof StrapiRTText>;
+export type StrapiRTLink = z.output<typeof StrapiRTLink>;
+export type StrapiRTTextish = z.output<typeof StrapiRTTextish>;
+export type StrapiRTList = z.output<typeof StrapiRTList>;
+export type StrapiRichText = z.output<typeof StrapiRichText>;
+export type ComponentArticleBasicText = z.output<
+  typeof ComponentArticleBasicText
+>;
+export type Person = z.output<typeof Person>;
+export type Event = z.output<typeof Event>;
+export type Article = z.output<typeof Article>;
+export type Link = z.output<typeof Link>;
+export type FooterSection = z.output<typeof FooterSection>;
+export type MenuItem = z.output<typeof MenuItem>;
+
+export type StrapiResult<T> =
+  | { kind: "found"; value: T }
+  | { kind: "missing" }
+  | { kind: "invalid"; reason: string };
+
+export async function fetchStrapi<T extends z.ZodType>(
+  schema: T,
+  path: string,
+  query: object = {},
+): Promise<StrapiResult<z.output<T>>> {
+  const url = `${import.meta.env.VITE_STRAPI_URL}/api/${path}?${QueryString.stringify(query)}`;
+  const response = await fetch(url);
+
+  if (response.status === 404) {
+    return { kind: "missing" };
+  }
+
+  if (!response.ok) {
+    return {
+      kind: "invalid",
+      reason: `${url} responded with ${response.status}`,
+    };
+  }
+
+  const parsed = schema.safeParse(await response.json());
+
+  return parsed.success
+    ? { kind: "found", value: parsed.data }
+    : {
+        kind: "invalid",
+        reason: `${url} did not match the expected shape:\n${z.prettifyError(parsed.error)}`,
+      };
+}

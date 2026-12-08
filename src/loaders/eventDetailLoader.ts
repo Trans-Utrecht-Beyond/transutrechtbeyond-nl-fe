@@ -1,41 +1,42 @@
-import { humanizeErrors } from "@prelude-io/core";
-import { formatISO } from "date-fns";
-import QueryString from "qs";
-import { LoaderFunction } from "react-router-typesafe";
-import { UNKNOWN, throwNotFound } from "../errors";
-import { fetchEvents } from "../io";
+import { formatISO, isValid, parseISO } from "date-fns";
+import { LoaderFunction } from "react-router";
+import { foundOrThrow, notFound } from "../errors";
+import { EventsResponse, fetchStrapi } from "../io";
 
 export default (async function eventDetailLoader(args) {
   const { request, params } = args;
   const searchParams = new URL(request.url).searchParams;
   const lang = searchParams.get("lang") ?? "nl";
+  const start = parseISO(params.date ?? "");
 
-  const query = QueryString.stringify({
-    locale: lang,
-    populate: [
-      "EventType",
-      "EventLocation",
-      "EventType.Images",
-      "Hosts",
-      "Hosts.Picture",
-    ],
-    filters: {
-      Start: formatISO(params.date!),
-      EventType: {
-        Slug: params.slug,
-      },
-    },
-  });
-
-  const data = await fetchEvents(
-    `${import.meta.env.VITE_STRAPI_URL}/api/events?${query}`,
-  );
-
-  if (data.isLeft()) {
-    console.error(humanizeErrors(data.getLeft()));
-
-    throw UNKNOWN;
+  if (!isValid(start)) {
+    throw notFound();
   }
 
-  return data.get().data.single().getOrCall(throwNotFound);
+  const events = foundOrThrow(
+    await fetchStrapi(EventsResponse, "events", {
+      locale: lang,
+      populate: [
+        "EventType",
+        "EventLocation",
+        "EventType.Images",
+        "Hosts",
+        "Hosts.Picture",
+      ],
+      filters: {
+        Start: formatISO(start),
+        EventType: {
+          Slug: params.slug,
+        },
+      },
+    }),
+  );
+
+  const [event] = events.data;
+
+  if (!event) {
+    throw notFound();
+  }
+
+  return event;
 } satisfies LoaderFunction);

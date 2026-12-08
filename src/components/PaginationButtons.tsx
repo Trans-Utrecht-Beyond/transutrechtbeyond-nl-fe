@@ -1,7 +1,6 @@
 import styled from "@emotion/styled";
-import { Stream } from "prelude-ts";
 import { useTranslation } from "react-i18next";
-import { NavLink } from "react-router-dom";
+import { NavLink } from "react-router";
 
 const PAGE_BUTTON_COUNT = 2;
 
@@ -10,7 +9,6 @@ type Props = {
   pageCount: number;
 };
 
-// eslint-disable-next-line react-refresh/only-export-components
 const Container = styled.div`
   display: grid;
   grid-auto-flow: column;
@@ -28,10 +26,10 @@ export default function PaginationButtons({ pageCount, page }: Props) {
     return x.toString();
   };
 
-  const pagesShown = Stream.iterate(
-    page - PAGE_BUTTON_COUNT,
-    (n) => n + 1,
-  ).takeWhile((n) => n <= page + PAGE_BUTTON_COUNT);
+  const pagesShown = Array.from(
+    { length: PAGE_BUTTON_COUNT * 2 + 1 },
+    (_, n) => page - PAGE_BUTTON_COUNT + n,
+  );
 
   return (
     <Container
@@ -39,7 +37,7 @@ export default function PaginationButtons({ pageCount, page }: Props) {
     >
       <NavLink
         to={{ search: searchFor(1) }}
-        aria-label={t("pagination.goToLast")}
+        aria-label={t("pagination.goToFirst")}
         style={{
           visibility: page === 1 ? "hidden" : "visible",
         }}
@@ -48,7 +46,7 @@ export default function PaginationButtons({ pageCount, page }: Props) {
       </NavLink>
       <NavLink
         to={{ search: searchFor(page - 1) }}
-        aria-label={t("pagination.goToNext")}
+        aria-label={t("pagination.goToPrevious")}
         style={{
           visibility: page === 1 ? "hidden" : "visible",
         }}

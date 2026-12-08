@@ -1,11 +1,12 @@
 import { Global } from "@emotion/react";
 import { HelmetProvider } from "react-helmet-async";
-import { createBrowserRouter, Outlet, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, Outlet } from "react-router";
+import { RouterProvider } from "react-router/dom";
 
 import { styles } from "./globalStyles";
 
 import i18n from "i18next";
-import I18nextBrowserLanguageDetector from "i18next-browser-languagedetector/cjs";
+import I18nextBrowserLanguageDetector from "i18next-browser-languagedetector";
 import { initReactI18next } from "react-i18next";
 import { LayoutSettingsContext } from "./contexts/layoutSettingsContext";
 import articleLoader from "./loaders/articleLoader";
@@ -35,9 +36,18 @@ i18n
         translation: {
           misc: {
             date: "Date",
+            notFound: "Not found",
             unknownErrorOccurred: "An unknown error has occurred",
           },
+          pagination: {
+            goToFirst: "Go to the first page",
+            goToPrevious: "Go to the previous page",
+            goToNext: "Go to the next page",
+            goToLast: "Go to the last page",
+          },
           menu: {
+            label: "Main menu",
+            toggle: "Menu",
             home: "Home",
             news: "News",
             events: "Events",
@@ -71,15 +81,32 @@ i18n
             author_one: "Author",
             author_other: "Authors",
           },
+          // The website credits live here rather than in the CMS: some of the
+          // people credited are no longer with TUB, and they stay credited for
+          // the work regardless per agreement with them.
+          footer: {
+            creditsTitle: "Website by:",
+            credits:
+              "Noï van Mondfrans (development), Maj Koder (design), Thijmen Fellinger (design)",
+          },
         },
       },
       nl: {
         translation: {
           misc: {
             date: "Datum",
+            notFound: "Niet gevonden",
             unknownErrorOccurred: "Er is een onbekende fout opgetreden",
           },
+          pagination: {
+            goToFirst: "Ga naar de eerste pagina",
+            goToPrevious: "Ga naar de vorige pagina",
+            goToNext: "Ga naar de volgende pagina",
+            goToLast: "Ga naar de laatste pagina",
+          },
           menu: {
+            label: "Hoofdmenu",
+            toggle: "Menu",
             home: "Startpagina",
             news: "Nieuws",
             events: "Evenementen",
@@ -106,15 +133,17 @@ i18n
             meetYourHost: "Ontmoet je host",
             sober: "Dit evenement is sober",
             nonSober: "Dit evenement is niet sober",
-            /* eslint-disable no-irregular-whitespace */
-            headerText: ``,
-            /* eslint-enable */
           },
           articles: {
             news: "Nieuws uit TUB",
             aboutTheAuthor: "Over de auteur",
             author_one: "Auteur",
             author_other: "Auteurs",
+          },
+          footer: {
+            creditsTitle: "Website door:",
+            credits:
+              "Noï van Mondfrans (ontwikkeling), Maj Koder (ontwerp), Thijmen Fellinger (ontwerp)",
           },
         },
       },
@@ -130,6 +159,7 @@ const router = createBrowserRouter([
     path: "/",
     element: <BasePage />,
     errorElement: <ErrorPage />,
+    HydrateFallback: () => null,
     id: "root",
     loader: globalInformationLoader,
     children: [

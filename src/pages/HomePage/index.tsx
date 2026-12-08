@@ -1,7 +1,6 @@
-import { Option } from "prelude-ts";
 import { Suspense, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Await, useLoaderData } from "react-router-typesafe";
+import { Await, useLoaderData } from "react-router";
 import Arrow from "../../components/Arrow";
 import * as GridC from "../../components/Grid";
 import ShortEventList from "../../components/ShortEventList";
@@ -13,32 +12,33 @@ export default function HomePage() {
   const { t } = useTranslation();
   const [, setLayoutSettings, resetLayoutSettings] = useLayoutSettings();
   const loaderData = useLoaderData<typeof homeLoader>();
+  const homeHeader = loaderData.home?.Header;
 
   useEffect(() => {
-    const header = Option.of(
+    const header = (
       <>
         <GridC.Section>
-          <c.Image src="/tub_logo.png" className="mobile-hidden" />
+          <c.Image src="/tub_logo.png" alt="" className="mobile-hidden" />
           <h1 className="mobile-double">
             Trans <br />
             Utrecht <br />
             &amp; Beyond
           </h1>
-          <p className="double">{loaderData.home.data.Header}</p>
+          {homeHeader && <p className="double">{homeHeader}</p>}
         </GridC.Section>
         <GridC.Line />
-      </>,
+      </>
     );
 
     setLayoutSettings((x) => ({ ...x, header, squiggleHeight: 600 }));
 
     return resetLayoutSettings;
-  }, [loaderData.home.data.Header, resetLayoutSettings, setLayoutSettings]);
+  }, [homeHeader, resetLayoutSettings, setLayoutSettings]);
 
   return (
     <GridC.Section>
       <div className="double relative">
-        <c.SofaImage src="/sofa.png" />
+        <c.SofaImage src="/sofa.png" alt="" />
       </div>
       <div className="double">
         <h2>

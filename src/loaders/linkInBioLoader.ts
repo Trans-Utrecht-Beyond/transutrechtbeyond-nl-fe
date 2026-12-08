@@ -1,22 +1,12 @@
-import { humanizeErrors } from "@prelude-io/core";
-import QueryString from "qs";
-import { UNKNOWN } from "../errors";
-import { fetchLinkInBio } from "../io";
+import { foundOrThrow } from "../errors";
+import { LinkInBioResponse, fetchStrapi } from "../io";
 
 export default async function linkInBioLoader() {
-  const query = QueryString.stringify({
-    populate: ["Link"],
-  });
-
-  const linkInBio = await fetchLinkInBio(
-    `${import.meta.env.VITE_STRAPI_URL}/api/link-in-bio?${query}`,
+  const linkInBio = foundOrThrow(
+    await fetchStrapi(LinkInBioResponse, "link-in-bio", {
+      populate: ["Link"],
+    }),
   );
 
-  if (linkInBio.isLeft()) {
-    console.error(humanizeErrors(linkInBio.getLeft()));
-
-    throw UNKNOWN;
-  }
-
-  return linkInBio.get();
+  return linkInBio.data;
 }

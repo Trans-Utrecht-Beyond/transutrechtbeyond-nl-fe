@@ -13,7 +13,7 @@ export const Menu = styled.div`
 
   justify-content: space-around;
 
-  .active h3 {
+  .active span {
     text-decoration: underline;
   }
 `;
@@ -30,17 +30,45 @@ export const MobileMenu = styled.div`
   justify-content: center;
   text-align: center;
   grid-auto-columns: 100%;
-
-  .material-symbols-outlined {
-    cursor: pointer;
-  }
 `;
 
-export const NavLabel = styled.h3`
+export const MobileMenuItems = styled.div`
+  display: grid;
+  grid-auto-columns: 100%;
+`;
+
+const labelStyle = css`
   display: flex;
   justify-content: space-between;
   gap: 1rem;
+  margin: 1em 0;
+  font-family: "OpenDyslexic", sans-serif;
+  font-size: 1.17em;
+  font-weight: bold;
   text-align: left;
+`;
+
+const buttonReset = css`
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+`;
+
+export const NavLabel = styled.span`
+  ${labelStyle};
+`;
+
+export const NavButton = styled.button`
+  ${buttonReset};
+  ${labelStyle};
+  width: 100%;
+`;
+
+export const MobileToggle = styled.button`
+  ${buttonReset};
+  margin: 1em 0;
 `;
 
 export const SubMenu = styled.div`

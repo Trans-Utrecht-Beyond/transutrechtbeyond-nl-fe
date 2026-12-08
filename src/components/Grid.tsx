@@ -1,5 +1,6 @@
 import styled from "@emotion/styled";
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const Section = styled.section`
   margin: 60px 0;
   display: grid;

@@ -7,11 +7,10 @@ import { JsonForms } from "@jsonforms/react";
 import schema from "./schema.json";
 import uischema from "./uischema.json";
 import { addMonths, formatISO } from "date-fns";
-import { useSearchParams } from "react-router-dom";
+import { useLoaderData, useSearchParams } from "react-router";
 import eventsExportLoader, {
   ExportEvent,
 } from "../../loaders/eventsExportLoader.ts";
-import { useLoaderData } from "react-router-typesafe";
 import {
   createColumnHelper,
   flexRender,

@@ -1,9 +1,9 @@
 import { FormatDateOptions, addHours, format, formatISO9075 } from "date-fns";
 import { enGB, nl } from "date-fns/locale";
-import { Vector } from "prelude-ts";
+import { Link } from "./io";
 
-export function getRandom<T>(v: Vector<T>) {
-  return v.get(Math.floor(v.length() * Math.random()));
+export function getRandom<T>(items: T[]): T | undefined {
+  return items[Math.floor(items.length * Math.random())];
 }
 
 export function formatEventDate(
@@ -24,4 +24,10 @@ export function formatEventSlug(start: Date, typeSlug: string, lang: string) {
 
 export function fixAssetURL(url: string) {
   return url.startsWith("/") ? import.meta.env.VITE_STRAPI_URL + url : url;
+}
+
+export function isCompleteLink(
+  link: Link,
+): link is Link & { Text: string; Target: string } {
+  return Boolean(link.Text?.trim() && link.Target?.trim());
 }

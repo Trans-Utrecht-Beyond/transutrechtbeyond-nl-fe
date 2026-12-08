@@ -1,52 +1,35 @@
-import { humanizeErrors } from "@prelude-io/core";
 import { formatISO } from "date-fns";
-import QueryString from "qs";
-import { LoaderFunctionArgs } from "react-router-dom";
+import { LoaderFunctionArgs } from "react-router";
 import { DEFAULT_LANGUAGE } from "../constants";
-import { UNKNOWN } from "../errors";
-import { fetchEvents } from "../io";
-import getSearchParamFn from "./utils/getSearchParamFn.ts";
+import { foundOrThrow } from "../errors";
+import { EventsResponse, fetchStrapi } from "../io";
 
 export default function makeSoberCountLoader(from: Date, to: Date) {
   return async function soberCountLoader({ request }: LoaderFunctionArgs) {
-    const getSearchParam = getSearchParamFn.apply1(request);
+    const lang =
+      new URL(request.url).searchParams.get("lang") ?? DEFAULT_LANGUAGE;
 
-    const lang = getSearchParam("lang").getOrElse(DEFAULT_LANGUAGE);
+    const countEvents = async (extraFilters: object) =>
+      foundOrThrow(
+        await fetchStrapi(EventsResponse, "events", {
+          locale: lang,
+          filters: {
+            Start: {
+              $gt: formatISO(from, { representation: "date" }),
+              $lt: formatISO(to, { representation: "date" }),
+            },
+            ...extraFilters,
+          },
+          pagination: { pageSize: 1 },
+        }),
+      ).meta.pagination.total;
 
-    const query = QueryString.stringify({
-      locale: lang,
-      filters: {
-        Start: {
-          $gt: formatISO(from, {
-            representation: "date",
-          }),
-          $lt: formatISO(to, {
-            representation: "date",
-          }),
-        },
-      },
-      sort: ["Start", "LengthInHours"],
-      pagination: {
-        pageSize: 9999,
-      },
-    });
+    const [eventCount, nonSoberCount] = await Promise.all([
+      countEvents({}),
+      countEvents({ Sober: { $eq: false } }),
+    ]);
+    const soberCount = eventCount - nonSoberCount;
 
-    const data = await fetchEvents(
-      `${import.meta.env.VITE_STRAPI_URL}/api/events?${query}`,
-    );
-
-    if (data.isLeft()) {
-      console.error(humanizeErrors(data.getLeft()));
-
-      throw UNKNOWN;
-    }
-
-    const eventCount = data.get().data.length();
-    const soberSum = data
-      .get()
-      .data.filter((x) => x.Sober.contains(true))
-      .length();
-
-    return Math.round((soberSum / eventCount) * 100);
+    return eventCount === 0 ? 0 : Math.round((soberCount / eventCount) * 100);
   };
 }

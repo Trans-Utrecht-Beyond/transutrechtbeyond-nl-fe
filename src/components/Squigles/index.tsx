@@ -1,12 +1,4 @@
 import * as d3 from "d3";
-import {
-  ConsLinkedList,
-  LinkedList,
-  Option,
-  Stream,
-  Tuple2,
-  Vector,
-} from "prelude-ts";
 import { useCallback, useMemo, useState } from "react";
 import * as c from "./styled";
 
@@ -40,11 +32,13 @@ const makeLine = d3
   .curve(d3.curveBasis);
 
 type Props = {
-  maxHeight?: Option<number>;
+  maxHeight?: number;
   lines: number;
 };
 
-export default function Squigles({ lines, maxHeight = Option.none() }: Props) {
+type Point = [number, number];
+
+export default function Squigles({ lines, maxHeight = Infinity }: Props) {
   const [[height, width], setHW] = useState([0, 0]);
 
   const measurementRef = useCallback(
@@ -54,7 +48,7 @@ export default function Squigles({ lines, maxHeight = Option.none() }: Props) {
       const observer = new ResizeObserver(() => {
         const { height: h, width: w } = element.getBoundingClientRect();
 
-        setHW([maxHeight.map((mh) => Math.min(h, mh)).getOrElse(h), w]);
+        setHW([Math.min(h, maxHeight), w]);
       });
 
       observer.observe(element);
@@ -62,38 +56,29 @@ export default function Squigles({ lines, maxHeight = Option.none() }: Props) {
     [maxHeight],
   );
 
-  const linePaths = useMemo<Vector<string>>(() => {
-    if (!width || !height) return Vector.empty();
+  const linePaths = useMemo<string[]>(() => {
+    if (!width || !height) return [];
 
-    return Stream.continually(() => {
+    return Array.from({ length: lines }, () => {
       const points = getRndBetween(MIN_POINTS, MAX_POINTS);
 
-      return Stream.continually(() =>
+      const line = Array.from({ length: points }, () =>
         getRndBetween(MIN_DIFFERENTIATION, MAX_DIFFERENTIATION),
-      )
-        .take(points)
-        .foldLeft(
-          LinkedList.of<Tuple2<number, number>>(
-            Tuple2.of(0, getRndBetween(height, 0)),
-          ),
-          (soFar, nextDiff) => {
-            const [lastX, lastY] = soFar.head().get().toPair();
-            const direction = getDirection(height, lastY, nextDiff);
-            const nextY = lastY + nextDiff * direction;
-            const nextX = width / points + lastX;
+      ).reduce<Point[]>(
+        (soFar, nextDiff) => {
+          const [lastX, lastY] = soFar[soFar.length - 1];
+          const direction = getDirection(height, lastY, nextDiff);
 
-            return soFar.prepend(Tuple2.of(nextX, nextY)) as ConsLinkedList<
-              Tuple2<number, number>
-            >;
-          },
-        )
-        .transform((x) => {
-          return Math.random() < 0.5 ? x.toArray() : x.reverse().toArray();
-        });
-    })
-      .take(lines)
-      .map((x) => makeLine(x.map((t) => t.toPair()))!)
-      .toVector();
+          return [
+            ...soFar,
+            [width / points + lastX, lastY + nextDiff * direction],
+          ];
+        },
+        [[0, getRndBetween(height, 0)]],
+      );
+
+      return makeLine(Math.random() < 0.5 ? line : line.reverse()) ?? "";
+    });
   }, [lines, width, height]);
 
   return (
@@ -110,7 +95,7 @@ export default function Squigles({ lines, maxHeight = Option.none() }: Props) {
         <stop offset="0.6" stopColor="#f6f6f6" />
         <stop offset="1" stopColor="#61cdf6" />
       </linearGradient>
-      {linePaths.zipWithIndex().map(([d, key]) => (
+      {linePaths.map((d, key) => (
         <g key={key}>
           <c.Path
             d={d}
